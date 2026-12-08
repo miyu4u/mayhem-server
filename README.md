@@ -1,6 +1,6 @@
 # Mayhem Server
 
-[한국어](README.ko.md) · [Mayhem Interconnect](https://github.com/miyu4u/mayhem/blob/main/README.md)
+[한국어](README.ko.md) · [Mayhem Interconnect](https://github.com/miyu4u/mayhem-interconnect/blob/main/README.md)
 
 Mayhem Server registers sessions, routes messages, and stores delivery receipts and request/reply state.
 
@@ -68,7 +68,7 @@ MAYHEM_TEST_MIGRATION="$PWD/target/debug/mayhem-migrations" \
   python3 -B app/tests/e2e/outbound_recovery.py
 ```
 
-The recovery fixture also needs Bun. For installed Hermes and OMP, use [the host fixture](app/tests/e2e/verify-host-roundtrip.py) (`python3 -B app/tests/e2e/verify-host-roundtrip.py --help`) with the matching binaries and installed host paths. See the [release support matrix](https://github.com/miyu4u/mayhem/blob/main/docs/en/support-matrix.md) for the scope of each check.
+The recovery fixture also needs Bun. For installed Hermes and OMP, use [the host fixture](app/tests/e2e/verify-host-roundtrip.py) (`python3 -B app/tests/e2e/verify-host-roundtrip.py --help`) with the matching binaries and installed host paths. See the [release support matrix](https://github.com/miyu4u/mayhem-interconnect/blob/main/docs/en/support-matrix.md) for the scope of each check.
 
 ## License
 

@@ -1,6 +1,6 @@
 # Mayhem Server
 
-[English](README.md) · [Mayhem Interconnect](https://github.com/miyu4u/mayhem/blob/main/README.ko.md)
+[English](README.md) · [Mayhem Interconnect](https://github.com/miyu4u/mayhem-interconnect/blob/main/README.ko.md)
 
 Mayhem Server는 세션을 등록하고 메시지를 전달하며 수신 영수증과 질문·회신 상태를 저장합니다.
 
@@ -76,7 +76,7 @@ MAYHEM_TEST_MIGRATION="$PWD/target/debug/mayhem-migrations" \
   python3 -B app/tests/e2e/outbound_recovery.py
 ```
 
-발신 복구 fixture에는 Bun도 필요합니다. 설치된 Hermes와 OMP를 검증하려면 일치하는 바이너리와 호스트 경로를 [호스트 fixture](app/tests/e2e/verify-host-roundtrip.py)에 지정합니다(`python3 -B app/tests/e2e/verify-host-roundtrip.py --help`). 검증별 범위는 [릴리스 지원 매트릭스](https://github.com/miyu4u/mayhem/blob/main/docs/ko/support-matrix.md)에 정리합니다.
+발신 복구 fixture에는 Bun도 필요합니다. 설치된 Hermes와 OMP를 검증하려면 일치하는 바이너리와 호스트 경로를 [호스트 fixture](app/tests/e2e/verify-host-roundtrip.py)에 지정합니다(`python3 -B app/tests/e2e/verify-host-roundtrip.py --help`). 검증별 범위는 [릴리스 지원 매트릭스](https://github.com/miyu4u/mayhem-interconnect/blob/main/docs/ko/support-matrix.md)에 정리합니다.
 
 
 
