@@ -1,0 +1,16 @@
+[workspace]
+members = ["app", "libs/graphql", "libs/mayhem-broker", "libs/mayhem-common", "migrations"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.99"
+
+[workspace.dependencies]
+axum = "0.8.9"
+rmcp = { version = "3.11.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "with-json", "sqlx-sqlite", "sqlx-postgres", "runtime-tokio-rustls"] }
+sea-orm-migration = { version = "2.0.4", features = ["sqlx-sqlite", "sqlx-postgres", "runtime-tokio-rustls"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }

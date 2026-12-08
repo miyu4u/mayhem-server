@@ -1,0 +1,4 @@
+/target/
+/.mayhem-local/
+/.env
+__pycache__

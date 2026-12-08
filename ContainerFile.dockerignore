@@ -1,0 +1,16 @@
+**
+!Cargo.toml
+!Cargo.lock
+!app/
+!app/**
+!libs/
+!libs/**
+!migrations/
+!migrations/**
+**/__pycache__/
+**/target/
+**/.env
+**/*.bearer
+**/credentials.json
+**/*.sqlite*
+**/*.db*

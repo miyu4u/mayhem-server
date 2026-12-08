@@ -1,0 +1,14 @@
+[package]
+name = "mayhem-broker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+getrandom = "0.4"
+hex = "0.4"
+hmac = "0.13"
+serde_json = "1"
+sha2 = "0.11"
+subtle = "2.6"

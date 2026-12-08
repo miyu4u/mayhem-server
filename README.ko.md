@@ -1,0 +1,85 @@
+# Mayhem Server
+
+[English](README.md) · [Mayhem Interconnect](https://github.com/miyu4u/mayhem/blob/main/README.ko.md)
+
+Mayhem Server는 세션을 등록하고 메시지를 전달하며 수신 영수증과 질문·회신 상태를 저장합니다.
+
+어댑터는 인증된 MCP Streamable HTTP 엔드포인트 `/mcp`에 연결합니다. Cargo 워크스페이스의 `app/`은 Core, `libs/`는 공유 crate, `migrations/`는 스키마 migration을 담습니다.
+
+
+
+## SQLite로 시작하기
+
+Docker, Docker Compose v2 이상, Python 3, `curl`이 있는 환경에서 일반 사용자로 `packages/mayhem-server/`에서 실행합니다.
+
+
+
+```sh
+python3 scripts/init-local-compose.py
+docker compose --env-file .mayhem-local/compose.env -f Compose.yaml up -d --wait
+curl -fsS http://127.0.0.1:3000/ready
+```
+
+초기화 스크립트는 이미지를 빌드하고 SQLite migration을 적용한 뒤 `local/default` 자격을 생성합니다. Compose는 모든 IPv4 인터페이스(기본 `0.0.0.0:3000`)에 Core의 HTTP 포트를 직접 게시합니다. 원격 클라이언트가 bearer token을 사용할 때는 네트워크 접근을 제한하고 TLS 역방향 프록시를 사용합니다. 같은 호스트에서 어댑터를 실행하려면 이 디렉터리에서 아래 설정을 내보냅니다.
+
+```sh
+export MAYHEM_MCP_URL=http://127.0.0.1:3000/mcp
+export MAYHEM_BEARER_TOKEN_FILE="$PWD/.mayhem-local/local.bearer"
+export MAYHEM_WORKSPACE=local MAYHEM_PROFILE=default
+```
+
+어댑터에는 `local.bearer` 경로를 전달합니다. 서버의 `config/credentials.json`과 bearer 파일은 소유자만 접근하도록 유지합니다. 게시 포트를 바꾸려면 Compose 기동 전에 `MAYHEM_PORT`를 설정하고 어댑터 URL도 맞춥니다.
+
+추가 스택에는 별도의 `COMPOSE_PROJECT_NAME`과 절대 경로 `MAYHEM_LOCAL_DIR`를 지정하고 모든 Compose 명령에서 그 디렉터리의 `compose.env`를 사용합니다.
+
+```sh
+docker compose --env-file .mayhem-local/compose.env -f Compose.yaml logs --tail=50 core
+docker compose --env-file .mayhem-local/compose.env -f Compose.yaml down --remove-orphans
+```
+
+`/health`는 프로세스 응답을, `/ready`는 Broker 요청 수락 가능 여부를 확인합니다. `down`을 실행해도 `.mayhem-local/`의 SQLite DB와 자격은 남습니다. 업데이트 전 스택을 중지하고 이 디렉터리를 백업합니다. 새 소스로 초기화를 다시 실행하면 기존 자격을 유지하면서 migration을 적용합니다.
+
+
+
+## Core 직접 빌드 및 실행
+
+Cargo 워크스페이스의 기준은 Rust 및 Cargo 1.99입니다. [컨테이너 빌드](ContainerFile)도 digest로 고정한 Rust 1.99 이미지를 사용합니다. `packages/mayhem-server/`에서 실행합니다.
+
+```sh
+cargo build --locked -p mayhem-core -p mayhem-migrations
+```
+
+Compose 스택을 내린 뒤 초기화한 DB와 자격 파일을 재사용해 직접 실행할 수 있습니다.
+
+```sh
+cp -n .env.example .env
+cargo run --locked -p mayhem-core
+```
+
+별도 DB를 쓰려면 `DATABASE_URL`과 소유자 전용 `MAYHEM_CREDENTIALS_FILE`을 지정하고 `cargo run --locked -p mayhem-migrations -- up`을 실행한 뒤 같은 설정으로 Core를 시작합니다.
+
+Mayhem Server는 SQLite와 PostgreSQL URL을 지원합니다. 하지만 확장 스트림·임대·RPC 기능은 SQLite 전용입니다.
+
+원격에서 연결할 때는 TLS 역방향 프록시와 네트워크 접근 제어를 구성한 뒤 bearer token을 전달합니다.
+
+
+
+## 검증
+
+`packages/mayhem-server/`에서 `cargo test --locked --workspace`를 실행합니다. [통합 fixture](app/tests/e2e/)는 격리된 DB와 Core 프로세스를 실행합니다.
+
+두 바이너리를 빌드한 뒤 현재 제품 체크아웃의 어댑터를 대상으로 발신 복구를 시험합니다.
+
+```sh
+MAYHEM_TEST_CORE="$PWD/target/debug/mayhem-core" \
+MAYHEM_TEST_MIGRATION="$PWD/target/debug/mayhem-migrations" \
+  python3 -B app/tests/e2e/outbound_recovery.py
+```
+
+발신 복구 fixture에는 Bun도 필요합니다. 설치된 Hermes와 OMP를 검증하려면 일치하는 바이너리와 호스트 경로를 [호스트 fixture](app/tests/e2e/verify-host-roundtrip.py)에 지정합니다(`python3 -B app/tests/e2e/verify-host-roundtrip.py --help`). 검증별 범위는 [릴리스 지원 매트릭스](https://github.com/miyu4u/mayhem/blob/main/docs/ko/support-matrix.md)에 정리합니다.
+
+
+
+## 라이선스
+
+[MIT](LICENSE)

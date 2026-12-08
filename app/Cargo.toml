@@ -1,0 +1,34 @@
+[package]
+name = "mayhem-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-graphql = { version = "7.2.1", default-features = false, features = ["string_number", "playground"] }
+axum.workspace = true
+dotenvy = "0.15"
+futures-util = "0.3"
+mayhem-broker = { path = "../libs/mayhem-broker" }
+mayhem-common = { path = "../libs/mayhem-common" }
+mayhem-graphql = { path = "../libs/graphql" }
+mayhem-migrations = { path = "../migrations" }
+rmcp.workspace = true
+sea-orm.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = { version = "0.11", default-features = false }
+subtle = { version = "2.6", default-features = false }
+tokio = { workspace = true, features = ["io-util", "net", "signal", "sync", "time"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tower = { version = "0.5", features = ["util"] }
+
+[[test]]
+name = "e2e"
+path = "tests/e2e/main.rs"
