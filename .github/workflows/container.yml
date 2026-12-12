@@ -51,14 +51,20 @@ jobs:
       - id: commit
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  tests:
+  dependencies:
     needs: source
+    uses: ./.github/workflows/dependencies.yml
+    with:
+      commit: ${{ needs.source.outputs.commit }}
+
+  tests:
+    needs: [source, dependencies]
     uses: ./.github/workflows/ci.yml
     with:
       commit: ${{ needs.source.outputs.commit }}
 
   build:
-    needs: source
+    needs: [source, dependencies]
     strategy:
       fail-fast: false
       matrix:
@@ -89,14 +95,20 @@ jobs:
           cp .ci-tools/scripts/{init-local-compose.py,smoke-container.sh} scripts/
       - id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: registry
       # BuildKit's layer exporter does not include RUN cache mounts.
       - id: cargo
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: .cargo-mounts
-          key: release-${{ matrix.arch }}-${{ hashFiles('ContainerFile') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'app/Cargo.toml', 'libs/*/Cargo.toml', 'migrations/Cargo.toml') }}
+          path: .cargo-mounts/target
+          key: release-target-${{ matrix.arch }}-${{ hashFiles('ContainerFile') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'app/Cargo.toml', 'libs/*/Cargo.toml', 'migrations/Cargo.toml') }}
           restore-keys: |
-            release-${{ matrix.arch }}-${{ hashFiles('ContainerFile') }}-
+            release-target-${{ matrix.arch }}-${{ hashFiles('ContainerFile') }}-
+      - run: |
+          mkdir -p .cargo-mounts/registry
+          tar -xf registry.tar -C .cargo-mounts/registry
       - name: Restore Cargo registry and compiled dependencies
         uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
         with:

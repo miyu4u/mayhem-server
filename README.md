@@ -60,7 +60,9 @@ For remote access, configure a TLS reverse proxy and network access controls bef
 
 From the repository root, run `cargo test --locked --workspace`. The [integration fixtures](app/tests/e2e/) create isolated databases and start their own Core processes.
 
-[CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main`, `v*` tags and manual dispatch. It runs Clippy and workspace tests, then runs the ignored storage tests against PostgreSQL 17. Pull requests also check formatting on changed Rust files. To reproduce the database step, set `TASK53_TEST_POSTGRES_URL` to a disposable database where the user can create schemas and run `cargo test --locked -p mayhem-core --test runtime storage_parity:: -- --ignored --test-threads=1`.
+[CI](.github/workflows/ci.yml) runs on pull requests and pushes to `main` or `v*` tags. One runner runs Clippy and compiles the test binaries once. A single step runs unit, integration, E2E, PostgreSQL 17 and doc tests concurrently, reports each result and fails if any suite fails. Pull requests also check formatting on changed Rust files. Manual runs [fetch dependencies once](.github/workflows/dependencies.yml) before running Rust checks and both image builds in parallel.
+
+To reproduce the database step, set `TASK53_TEST_POSTGRES_URL` to a disposable database where the user can create schemas and run `cargo test --locked -p mayhem-core --test runtime storage_parity:: -- --ignored --test-threads=1` from the repository root.
 
 ### Manual container build
 

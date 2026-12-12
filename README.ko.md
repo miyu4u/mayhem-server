@@ -68,7 +68,9 @@ Mayhem Server는 SQLite와 PostgreSQL URL을 지원합니다. 하지만 확장 �
 
 저장소 루트에서 `cargo test --locked --workspace`를 실행합니다. [통합 fixture](app/tests/e2e/)는 격리된 DB와 Core 프로세스를 실행합니다.
 
-[CI](.github/workflows/ci.yml)는 PR, `main` push, `v*` 태그, 수동 실행에서 Clippy와 워크스페이스 테스트를 실행하고 기본 실행에서 제외된 저장소 테스트를 PostgreSQL 17에서 실행합니다. PR에서는 변경한 Rust 파일의 포맷도 검사합니다. 로컬에서는 schema를 생성할 수 있는 일회용 DB의 URL을 `TASK53_TEST_POSTGRES_URL`에 지정하고 `cargo test --locked -p mayhem-core --test runtime storage_parity:: -- --ignored --test-threads=1`을 실행합니다.
+[CI](.github/workflows/ci.yml)는 PR, `main` push, `v*` 태그 push에서 실행합니다. Runner 하나에서 Clippy 검사 후 테스트 실행 파일을 한 번 컴파일합니다. 한 Step 안에서 단위·통합·E2E·PostgreSQL 17·문서 테스트를 동시에 실행하고 그룹별 결과를 표시합니다. 한 그룹이라도 실패하면 해당 Step이 실패합니다. PR에서는 변경한 Rust 파일의 포맷도 검사합니다. 수동 실행에서는 [의존성을 한 번 준비](.github/workflows/dependencies.yml)한 뒤 Rust 검사와 두 아키텍처의 이미지 빌드를 병렬로 실행합니다.
+
+로컬에서는 schema를 생성할 수 있는 일회용 DB의 URL을 `TASK53_TEST_POSTGRES_URL`에 지정하고 저장소 루트에서 `cargo test --locked -p mayhem-core --test runtime storage_parity:: -- --ignored --test-threads=1`을 실행합니다.
 
 ### 수동 컨테이너 빌드
 
