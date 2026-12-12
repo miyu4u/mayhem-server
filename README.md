@@ -58,7 +58,19 @@ For remote access, configure a TLS reverse proxy and network access controls bef
 
 ## Verify
 
-From `packages/mayhem-server/`, run `cargo test --locked --workspace`. The [integration fixtures](app/tests/e2e/) create isolated databases and start their own Core processes.
+From the repository root, run `cargo test --locked --workspace`. The [integration fixtures](app/tests/e2e/) create isolated databases and start their own Core processes.
+
+[CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main`, `v*` tags and manual dispatch. It runs Clippy and workspace tests, then runs the ignored storage tests against PostgreSQL 17. Pull requests also check formatting on changed Rust files. To reproduce the database step, set `TASK53_TEST_POSTGRES_URL` to a disposable database where the user can create schemas and run `cargo test --locked -p mayhem-core --test runtime storage_parity:: -- --ignored --test-threads=1`.
+
+### Manual container build
+
+In GitHub Actions, select [Build and publish container](.github/workflows/container.yml) → **Run workflow** on `main`. Leave `release_tag` empty to publish `ghcr.io/miyu4u/mayhem-server:latest`, or enter an existing Git tag such as `v0.1.0` to build that revision and publish `ghcr.io/miyu4u/mayhem-server:v0.1.0`. Only a manual run builds images. After Rust tests and both Linux smoke tests pass, the workflow publishes one multi-platform image for amd64 and arm64. The workflow token needs `packages: write` for GHCR.
+
+Run `bash scripts/smoke-container.sh` from the repository root as a non-root user with Docker Compose, Python 3 and curl. The script builds `ContainerFile` for the host architecture, migrates a temporary SQLite database, checks `/health` and `/ready` on loopback across two starts and verifies workspace persistence. Pass an output path as the first argument to save the tested image as a Docker archive. The temporary stack, image and data are removed on exit.
+
+GitHub Actions caches BuildKit layers and Cargo registry and compilation data per architecture. Identical builds reuse layers; source edits can reuse compiled dependencies. A `ContainerFile` change starts a fresh Cargo cache. CI sets `MAYHEM_IMAGE` to test and export the loaded image without rebuilding. Locally, set it to an existing Docker image to use that image for initialization and smoke tests.
+
+CI uses standard GitHub-hosted Linux runners. A new commit on a pull request cancels its previous Rust check. Actions keeps temporary image archives and Docker build records for one day. Published GHCR images and Actions caches have separate retention policies.
 
 After building the Core and migration binaries, exercise outbound recovery with the adapters in the current product checkout:
 

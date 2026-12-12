@@ -1,0 +1,162 @@
+name: Build and publish container
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing release tag (e.g. v0.1.0). Leave empty for main → latest.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ inputs.release_tag || github.ref_name }}
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
+      tag: ${{ steps.select.outputs.tag }}
+    steps:
+      - id: select
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/main && -z "$RELEASE_TAG" ]]; then
+            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* && -z "$RELEASE_TAG" ]]; then
+            RELEASE_TAG=${GITHUB_REF#refs/tags/}
+          elif [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run from main or a version tag."
+            exit 1
+          fi
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Expected a version tag such as v0.1.0."
+            exit 1
+          fi
+          echo "ref=refs/tags/$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ steps.select.outputs.ref }}
+          persist-credentials: false
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: source
+    uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ needs.source.outputs.commit }}
+
+  build:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+      # Older release tags predate the smoke script and loopback Compose setting.
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        if: needs.source.outputs.commit != github.sha
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-tools
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Use current smoke tools for earlier releases
+        if: needs.source.outputs.commit != github.sha
+        run: |
+          cp .ci-tools/Compose.yaml .
+          cp .ci-tools/scripts/{init-local-compose.py,smoke-container.sh} scripts/
+      - id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # BuildKit's layer exporter does not include RUN cache mounts.
+      - id: cargo
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cargo-mounts
+          key: release-${{ matrix.arch }}-${{ hashFiles('ContainerFile') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'app/Cargo.toml', 'libs/*/Cargo.toml', 'migrations/Cargo.toml') }}
+          restore-keys: |
+            release-${{ matrix.arch }}-${{ hashFiles('ContainerFile') }}-
+      - name: Restore Cargo registry and compiled dependencies
+        uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          cache-map: |
+            {
+              ".cargo-mounts/registry": "/usr/local/cargo/registry",
+              ".cargo-mounts/target": "/src/target"
+            }
+          skip-extraction: ${{ steps.cargo.outputs.cache-hit == 'true' }}
+      - name: Build release image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_RETENTION_DAYS: '1'
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: .
+          file: ./ContainerFile
+          load: true
+          tags: mayhem-server:ci-${{ matrix.arch }}
+          cache-from: type=gha,scope=mayhem-server-${{ matrix.arch }}
+          cache-to: type=gha,scope=mayhem-server-${{ matrix.arch }},mode=max
+      - name: Test and export the loaded image
+        env:
+          MAYHEM_IMAGE: mayhem-server:ci-${{ matrix.arch }}
+        shell: bash
+        run: |
+          bash scripts/smoke-container.sh "$RUNNER_TEMP/${{ matrix.arch }}.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [source, tests, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - name: Publish multi-platform image to GHCR
+        env:
+          TAG: ${{ needs.source.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$TAG"
+          podman manifest create localhost/mayhem-index
+          for arch in amd64 arm64; do
+            podman load --input "$arch.tar"
+            source=$(tar -xOf "$arch.tar" manifest.json | jq -er '.[0].RepoTags[0]')
+            test "$(podman image inspect --format '{{.Architecture}}' "$source")" = "$arch"
+            podman manifest add localhost/mayhem-index "containers-storage:$source"
+          done
+          printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          podman manifest push --all localhost/mayhem-index "docker://$image"
+          echo "Published \`$image\` from \`${{ needs.source.outputs.commit }}\`" >> "$GITHUB_STEP_SUMMARY"
