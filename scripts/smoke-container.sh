@@ -13,9 +13,9 @@ compose=(docker compose --env-file "$state/compose.env" -f Compose.yaml)
 cleanup() {
     if [[ -f "$state/compose.env" ]]; then
         "${compose[@]}" down --remove-orphans
-        if [[ -z "${MAYHEM_IMAGE:-}" ]]; then
-            docker image rm "$COMPOSE_PROJECT_NAME-core:local" >/dev/null || true
-        fi
+    fi
+    if [[ "${MAYHEM_IMAGE:-}" == "$project-core:local" ]]; then
+        docker image rm "$MAYHEM_IMAGE" >/dev/null || true
     fi
     rm -rf "$state"
 }
@@ -23,10 +23,13 @@ trap cleanup EXIT
 
 if [[ -n "${MAYHEM_IMAGE:-}" ]]; then
     docker image inspect "$MAYHEM_IMAGE" >/dev/null
+else
+    export MAYHEM_IMAGE="$project-core:local"
+    docker build -f ContainerFile -t "$MAYHEM_IMAGE" .
 fi
 python3 scripts/init-local-compose.py
 for boot in first restart; do
-    "${compose[@]}" up -d --no-build --wait --wait-timeout 60 core
+    "${compose[@]}" up -d --no-build --pull never --wait --wait-timeout 60 core
     address=$("${compose[@]}" port core 3000)
     [[ "$address" == 127.0.0.1:* ]]
     for endpoint in health ready; do
@@ -47,5 +50,5 @@ PY
 done
 
 if [[ -n "${1:-}" ]]; then
-    docker save -o "$1" "${MAYHEM_IMAGE:-$project-core:local}"
+    docker save -o "$1" "$MAYHEM_IMAGE"
 fi

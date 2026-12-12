@@ -16,7 +16,7 @@ docker compose --env-file .mayhem-local/compose.env -f Compose.yaml up -d --wait
 curl -fsS http://127.0.0.1:3000/ready
 ```
 
-The initializer builds the image, applies SQLite migrations, and creates credentials for `local/default`. Compose publishes Core directly on all IPv4 interfaces (`0.0.0.0:3000` by default) over HTTP. Restrict network access and use a TLS reverse proxy for remote bearer-token clients. From this same directory, export the values below before launching an adapter on the same host:
+Compose uses `ghcr.io/miyu4u/mayhem-server:latest` for both migrations and Core. The initializer applies SQLite migrations and creates credentials for `local/default`. Compose publishes Core directly on all IPv4 interfaces (`0.0.0.0:3000` by default) over HTTP. Restrict network access and use a TLS reverse proxy for remote bearer-token clients. From this same directory, export the values below before launching an adapter on the same host:
 
 ```sh
 export MAYHEM_MCP_URL=http://127.0.0.1:3000/mcp

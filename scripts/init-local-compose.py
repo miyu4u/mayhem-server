@@ -142,7 +142,7 @@ def main():
         write_new(envfile, expected_env)
     env = os.environ.copy()
     env["MAYHEM_LOCAL_DIR"] = str(state)
-    image_options = ["--pull", "never"] if env.get("MAYHEM_IMAGE") else ["--build"]
+    image_options = ["--pull", "never"] if env.get("MAYHEM_IMAGE") else []
     subprocess.run(["docker", "compose", "--env-file", str(envfile), "-f", str(compose),
                     "run", *image_options, "--rm", "--no-deps", "migrate"],
                    cwd=ROOT, env=env, check=True)

@@ -20,7 +20,7 @@ docker compose --env-file .mayhem-local/compose.env -f Compose.yaml up -d --wait
 curl -fsS http://127.0.0.1:3000/ready
 ```
 
-초기화 스크립트는 이미지를 빌드하고 SQLite migration을 적용한 뒤 `local/default` 자격을 생성합니다. Compose는 모든 IPv4 인터페이스(기본 `0.0.0.0:3000`)에 Core의 HTTP 포트를 직접 게시합니다. 원격 클라이언트가 bearer token을 사용할 때는 네트워크 접근을 제한하고 TLS 역방향 프록시를 사용합니다. 같은 호스트에서 어댑터를 실행하려면 이 디렉터리에서 아래 설정을 내보냅니다.
+Compose는 migration과 Core에 `ghcr.io/miyu4u/mayhem-server:latest` 이미지를 사용합니다. 초기화 스크립트는 SQLite migration을 적용한 뒤 `local/default` 자격을 생성합니다. Compose는 모든 IPv4 인터페이스(기본 `0.0.0.0:3000`)에 Core의 HTTP 포트를 직접 게시합니다. 원격 클라이언트가 bearer token을 사용할 때는 네트워크 접근을 제한하고 TLS 역방향 프록시를 사용합니다. 같은 호스트에서 어댑터를 실행하려면 이 디렉터리에서 아래 설정을 내보냅니다.
 
 ```sh
 export MAYHEM_MCP_URL=http://127.0.0.1:3000/mcp
