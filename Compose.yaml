@@ -1,7 +1,7 @@
 name: mayhem-local
 
 x-runtime: &runtime
-  image: ${COMPOSE_PROJECT_NAME:-mayhem-local}-core:local
+  image: ${MAYHEM_IMAGE:-${COMPOSE_PROJECT_NAME:-mayhem-local}-core:local}
   user: "${MAYHEM_UID:?Run scripts/init-local-compose.py first}:${MAYHEM_GID:?Run scripts/init-local-compose.py first}"
   read_only: true
   cap_drop: [ALL]
@@ -40,7 +40,7 @@ services:
       DATABASE_URL: "sqlite:///data/mayhem.db?mode=rw"
       MAYHEM_CREDENTIALS_FILE: /config/credentials.json
     ports:
-      - "0.0.0.0:${MAYHEM_PORT:-3000}:3000"
+      - "${MAYHEM_PUBLISH_HOST:-0.0.0.0}:${MAYHEM_PORT:-3000}:3000"
     volumes:
       - *data
       - type: bind

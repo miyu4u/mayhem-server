@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust and database tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: rust-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: mayhem
+          POSTGRES_DB: mayhem_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mayhem_test"
+          --health-interval 3s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy
+          rustup default 1.99.1
+      - name: Check Rust files changed by the PR
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          git diff --name-only --diff-filter=ACMRT -z HEAD^1 HEAD -- '*.rs' |
+            xargs -0 -r rustfmt --edition 2024 --check --config skip_children=true --
+      - name: Restore Cargo registry
+        if: ${{ !inputs.commit }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: registry-1.99.1-gnu-${{ hashFiles('Cargo.lock') }}
+          restore-keys: registry-1.99.1-
+      - name: Fetch locked dependencies
+        if: ${{ !inputs.commit }}
+        run: cargo fetch --locked --target x86_64-unknown-linux-gnu
+      - name: Download registry shared with image builds
+        if: inputs.commit
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: registry
+      - if: inputs.commit
+        run: |
+          mkdir -p ~/.cargo/registry
+          tar -xf registry.tar -C ~/.cargo/registry
+      - name: Restore compiled dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: target
+          key: rust-linux-1.99.1-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: rust-linux-1.99.1-
+      - name: Clippy
+        run: cargo clippy --frozen --workspace --all-targets
+      - name: Compile test binaries once
+        shell: bash
+        run: |
+          cargo test --frozen --workspace --no-run --message-format=json-render-diagnostics |
+            jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) |
+              [(if .target.kind[0] != "test" then "Unit"
+                elif .target.name == "e2e" then "E2E"
+                else "Integration" end),
+               (.manifest_path | sub("/Cargo.toml$"; "")), .target.name, .executable] |
+              @tsv' > "$RUNNER_TEMP/suites.tsv"
+      - name: Run test suites in parallel
+        shell: bash
+        env:
+          RUST_TEST_THREADS: '1'
+          TASK53_TEST_POSTGRES_URL: postgres://postgres:mayhem@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/mayhem_test
+        run: |
+          mkdir -p target/tmp
+          LD_LIBRARY_PATH="$(rustc --print target-libdir):$PWD/target/debug/deps"
+          export LD_LIBRARY_PATH
+          run_suite() {
+            local suite=$1 kind package name executable count=0 failed=0
+            local -a args=()
+            if [[ "$suite" == Doctests ]]; then
+              cargo test --frozen --workspace --doc --no-fail-fast
+              return
+            fi
+            while IFS=$'\t' read -r kind package name executable; do
+              if [[ "$suite" == PostgreSQL ]]; then
+                [[ "$kind" == Integration && "$package" == "$PWD/app" && "$name" == runtime ]] || continue
+                args=(storage_parity:: --ignored)
+              else
+                [[ "$kind" == "$suite" ]] || continue
+              fi
+              count=$((count + 1))
+              echo "Running $executable"
+              (cd "$package" && "$executable" "${args[@]}") || failed=1
+            done < "$RUNNER_TEMP/suites.tsv"
+            [[ $count -gt 0 && $failed -eq 0 ]]
+          }
+
+          logs=$(mktemp -d)
+          trap 'rm -rf "$logs"' EXIT
+          suites=(Unit Integration E2E PostgreSQL Doctests)
+          pids=()
+          for suite in "${suites[@]}"; do
+            run_suite "$suite" >"$logs/$suite" 2>&1 &
+            pids+=("$!")
+          done
+
+          result=0
+          for i in "${!pids[@]}"; do
+            suite=${suites[$i]}
+            if wait "${pids[$i]}"; then
+              status=passed
+            else
+              status=failed
+              result=1
+              echo "::error::$suite tests failed"
+            fi
+            echo "::group::$suite: $status"
+            cat "$logs/$suite"
+            echo '::endgroup::'
+            echo "- $suite: $status" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit "$result"
